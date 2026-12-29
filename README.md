@@ -193,10 +193,11 @@ ekg showcase -o docs/charts/crimson --theme crimson
 
 ## Blood DevTools Suite
 
-Six pure-Blood surgical tools built to work together:
+Seven pure-Blood surgical tools built to work together:
 
 | Tool | Role | Live Site | Repository |
 | :--- | :--- | :--- | :--- |
+| **coagulate** | Zod-Style Schema Validator & JSON Schema 2020-12 | [jrh89.github.io/coagulate](https://jrh89.github.io/coagulate/) | [JRH89/coagulate](https://github.com/JRH89/coagulate) |
 | **aorta** | HTTP Router, Middleware & Auto OpenAPI 3.1 + Docs UI | [jrh89.github.io/aorta](https://jrh89.github.io/aorta/) | [JRH89/aorta](https://github.com/JRH89/aorta) |
 | **ekg** | SVG & Terminal Charting Library + CLI + MCP | [jrh89.github.io/ekg](https://jrh89.github.io/ekg/) | [JRH89/ekg](https://github.com/JRH89/ekg) |
 | **bloodbank** | Zero-Recipe CLI Tool Installer (`cargo install` for Blood) | [jrh89.github.io/bloodbank](https://jrh89.github.io/bloodbank/) | [JRH89/bloodbank](https://github.com/JRH89/bloodbank) |
