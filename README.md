@@ -193,10 +193,11 @@ ekg showcase -o docs/charts/crimson --theme crimson
 
 ## Blood DevTools Suite
 
-Five pure-Blood surgical tools built to work together:
+Six pure-Blood surgical tools built to work together:
 
 | Tool | Role | Live Site | Repository |
 | :--- | :--- | :--- | :--- |
+| **aorta** | HTTP Router, Middleware & Auto OpenAPI 3.1 + Docs UI | [jrh89.github.io/aorta](https://jrh89.github.io/aorta/) | [JRH89/aorta](https://github.com/JRH89/aorta) |
 | **ekg** | SVG & Terminal Charting Library + CLI + MCP | [jrh89.github.io/ekg](https://jrh89.github.io/ekg/) | [JRH89/ekg](https://github.com/JRH89/ekg) |
 | **bloodbank** | Zero-Recipe CLI Tool Installer (`cargo install` for Blood) | [jrh89.github.io/bloodbank](https://jrh89.github.io/bloodbank/) | [JRH89/bloodbank](https://github.com/JRH89/bloodbank) |
 | **lancet** | Incremental Mutation Testing & Interactive TUI | [jrh89.github.io/lancet](https://jrh89.github.io/lancet/) | [JRH89/lancet](https://github.com/JRH89/lancet) |
