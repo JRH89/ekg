@@ -38,7 +38,7 @@ jobs:
           blood test
           blood check
           blood lint
-          blood build -o ekg
+          blood build ekg_cli.main -o ekg
           ./ekg --version
           tar -czf "ekg-linux-x86_64.tar.gz" ekg
 
@@ -68,7 +68,7 @@ jobs:
           blood test
           blood check
           blood lint
-          blood build -o ekg
+          blood build ekg_cli.main -o ekg
           ./ekg --version
           tar -czf "ekg-macos-arm64.tar.gz" ekg
 

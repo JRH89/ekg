@@ -1,5 +1,5 @@
 Package {
     name: "ekg"
-    version: "1.0.0"
-    entry: "ekg.main"
+    version: "1.0.1"
+    caps: []
 }

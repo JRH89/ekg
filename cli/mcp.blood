@@ -1,4 +1,4 @@
-namespace ekg
+namespace ekg_cli
 
 priv fn extract_id(cur: std.json.Cursor) -> str {
     let opt_res = try cur.opt_field("id")
@@ -67,7 +67,7 @@ pub fn handle_mcp_request(line: str) -> Option<str> needs { std.sys.Fs } {
     if method == "notifications/initialized" || method == "notifications/cancelled" { return .None }
     if method == "ping" { return .Some(rpc_ok(id_raw, "{}")) }
     if method == "initialize" {
-        return .Some(rpc_ok(id_raw, "{\"protocolVersion\":\"2024-11-05\",\"capabilities\":{\"tools\":{}},\"serverInfo\":{\"name\":\"ekg\",\"version\":\"$VERSION\"}}"))
+        return .Some(rpc_ok(id_raw, "{\"protocolVersion\":\"2024-11-05\",\"capabilities\":{\"tools\":{}},\"serverInfo\":{\"name\":\"ekg\",\"version\":\"${ekg.VERSION}\"}}"))
     }
     if method == "tools/list" {
         let tools = "{\"tools\":[{\"name\":\"ekg_line\",\"description\":\"Render a pure-SVG line or area chart from comma-separated labels and values.\",\"inputSchema\":{\"type\":\"object\",\"properties\":{\"title\":{\"type\":\"string\"},\"labels\":{\"type\":\"string\",\"description\":\"Comma-separated X labels\"},\"values\":{\"type\":\"string\",\"description\":\"Comma-separated numbers\"},\"area\":{\"type\":\"boolean\"},\"theme\":{\"type\":\"string\",\"description\":\"crimson|obsidian|paper|neon\"},\"output_path\":{\"type\":\"string\",\"description\":\"Optional file path to write SVG\"}},\"required\":[\"values\"]}},{\"name\":\"ekg_bar\",\"description\":\"Render a pure-SVG vertical bar chart from comma-separated labels and values.\",\"inputSchema\":{\"type\":\"object\",\"properties\":{\"title\":{\"type\":\"string\"},\"labels\":{\"type\":\"string\"},\"values\":{\"type\":\"string\"},\"theme\":{\"type\":\"string\"},\"output_path\":{\"type\":\"string\"}},\"required\":[\"values\"]}},{\"name\":\"ekg_spark\",\"description\":\"Render a Unicode sparkline from comma-separated numbers.\",\"inputSchema\":{\"type\":\"object\",\"properties\":{\"values\":{\"type\":\"string\"}},\"required\":[\"values\"]}},{\"name\":\"ekg_showcase\",\"description\":\"Generate all 7 showcase SVG charts into a directory.\",\"inputSchema\":{\"type\":\"object\",\"properties\":{\"out_dir\":{\"type\":\"string\"},\"theme\":{\"type\":\"string\"}},\"required\":[\"out_dir\"]}}]}"
@@ -82,10 +82,10 @@ pub fn handle_mcp_request(line: str) -> Option<str> needs { std.sys.Fs } {
 
         if name == "ekg_spark" {
             let vals_raw = match args { .Some(a) => a.str_or("values", "") ?? "", .None => "" }
-            let vals = parse_csv_f64(vals_raw) catch {
-                EkgError { message } => return .Some(mcp_tool_result(id_raw, message, true))
+            let vals = ekg.parse_csv_f64(vals_raw) catch {
+                ekg.EkgError { message } => return .Some(mcp_tool_result(id_raw, message, true))
             }
-            return .Some(mcp_tool_result(id_raw, render_sparkline(vals.view_of(), false), false))
+            return .Some(mcp_tool_result(id_raw, ekg.render_sparkline(vals.view_of(), false), false))
         }
         if name == "ekg_line" || name == "ekg_bar" {
             let title = match args { .Some(a) => a.str_or("title", "") ?? "", .None => "" }
@@ -95,19 +95,19 @@ pub fn handle_mcp_request(line: str) -> Option<str> needs { std.sys.Fs } {
             let area = match args { .Some(a) => a.bool_or("area", false) ?? false, .None => false }
             let out_path = match args { .Some(a) => a.str_or("output_path", "") ?? "", .None => "" }
 
-            let theme = parse_theme(theme_raw) catch {
-                EkgError { message } => return .Some(mcp_tool_result(id_raw, message, true))
+            let theme = ekg.parse_theme(theme_raw) catch {
+                ekg.EkgError { message } => return .Some(mcp_tool_result(id_raw, message, true))
             }
-            let vals = parse_csv_f64(vals_raw) catch {
-                EkgError { message } => return .Some(mcp_tool_result(id_raw, message, true))
+            let vals = ekg.parse_csv_f64(vals_raw) catch {
+                ekg.EkgError { message } => return .Some(mcp_tool_result(id_raw, message, true))
             }
-            let labels = parse_csv_str(labels_raw)
-            let cfg = ChartConfig { title, theme, show_values: name == "ekg_bar" }
-            let series: Vec<Series> = [Series { name: "Series 1", values: vals }]
+            let labels = ekg.parse_csv_str(labels_raw)
+            let cfg = ekg.ChartConfig { title, theme, show_values: name == "ekg_bar" }
+            let series: Vec<ekg.Series> = [ekg.Series { name: "Series 1", values: vals }]
             let svg = if name == "ekg_bar" {
-                render_bar(cfg, labels.view_of(), series.view_of())
+                ekg.render_bar(cfg, labels.view_of(), series.view_of())
             } else {
-                render_line(cfg, labels.view_of(), series.view_of(), area)
+                ekg.render_line(cfg, labels.view_of(), series.view_of(), area)
             }
             if !out_path.is_empty() {
                 std.sys.write_text(out_path, svg) catch {
@@ -120,11 +120,11 @@ pub fn handle_mcp_request(line: str) -> Option<str> needs { std.sys.Fs } {
         if name == "ekg_showcase" {
             let out_dir = match args { .Some(a) => a.str_or("out_dir", "") ?? "", .None => "" }
             let theme_raw = match args { .Some(a) => a.str_or("theme", "crimson") ?? "crimson", .None => "crimson" }
-            let theme = parse_theme(theme_raw) catch {
-                EkgError { message } => return .Some(mcp_tool_result(id_raw, message, true))
+            let theme = ekg.parse_theme(theme_raw) catch {
+                ekg.EkgError { message } => return .Some(mcp_tool_result(id_raw, message, true))
             }
             let files = generate_showcase(out_dir, theme) catch {
-                EkgError { message } => return .Some(mcp_tool_result(id_raw, message, true))
+                ekg.EkgError { message } => return .Some(mcp_tool_result(id_raw, message, true))
             }
             return .Some(mcp_tool_result(id_raw, std.json.encode(files), false))
         }

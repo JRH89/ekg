@@ -1,6 +1,6 @@
 namespace ekg
 
-pub const VERSION: str = "1.0.0"
+pub const VERSION: str = "1.0.1"
 pub const PI: f64 = 3.14159265358979323846
 pub const TAU: f64 = 6.28318530717958647692
 

@@ -52,7 +52,7 @@ else
   echo "Building ${BIN_NAME} from source with Blood..."
   command -v blood >/dev/null 2>&1 || { echo "ERROR: 'blood' not found on PATH" >&2; exit 1; }
   git clone --depth 1 "https://github.com/${REPO}.git" "${TMP_DIR}/src"
-  (cd "${TMP_DIR}/src" && blood build -o "${TMP_DIR}/${BIN_NAME}")
+  (cd "${TMP_DIR}/src" && blood build ekg_cli.main -o "${TMP_DIR}/${BIN_NAME}")
   install -m 755 "${TMP_DIR}/${BIN_NAME}" "${INSTALL_DIR}/${BIN_NAME}"
 fi
 "${INSTALL_DIR}/${BIN_NAME}" --version

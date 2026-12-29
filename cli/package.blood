@@ -1,0 +1,6 @@
+Package {
+    name: "ekg_cli"
+    version: "1.0.1"
+    entry: "ekg_cli.main"
+    deps: [Dep { name: "ekg" }]
+}

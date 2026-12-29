@@ -1,0 +1,157 @@
+namespace ekg_cli
+
+/// Generates all 7 showcase SVG charts into `out_dir` using the given theme.
+pub fn generate_showcase(out_dir: str, theme: ekg.ThemeKind) -> Vec<str> needs { std.sys.Fs } fails { ekg.EkgError } {
+    std.sys.Fs.make_dir_all(out_dir) catch {
+        std.sys.IoError { .. } => fail ekg.EkgError { message: "failed to create output directory '$out_dir'" }
+    }
+    let written: Vec<str> = []
+
+    // 1. Multi-series smooth Line chart
+    let line_cfg = ekg.ChartConfig {
+        title: "Blood Compiler Incremental Build Latency"
+        subtitle: "Cold vs. warm store-cached compilation across workspace modules (ms)"
+        theme
+        smooth: true
+        show_points: true
+    }
+    let line_labels: Vec<str> = ["v0.0.18", "v0.0.19", "v0.0.20", "v0.0.21", "v0.0.22", "v0.0.23", "v0.0.24", "v0.0.25"]
+    let line_series: Vec<ekg.Series> = [
+        ekg.Series { name: "Cold Build", values: [420.0, 385.0, 340.0, 310.0, 275.0, 240.0, 215.0, 185.0] }
+        ekg.Series { name: "Warm Store", values: [68.0, 54.0, 46.0, 38.0, 31.0, 24.0, 19.0, 14.0] }
+    ]
+    let p1 = std.path.join(out_dir, "line.svg")
+    std.sys.write_text(p1, ekg.render_line(line_cfg, line_labels.view_of(), line_series.view_of(), false)) catch {
+        std.sys.IoError { .. } => fail ekg.EkgError { message: "failed to write '$p1'" }
+    }
+    written.push(p1)
+
+    // 2. Layered Area chart
+    let area_cfg = ekg.ChartConfig {
+        title: "Mutation Score Convergence"
+        subtitle: "Lancet cone-cached mutation testing score across commits (%)"
+        theme
+        smooth: true
+        show_points: true
+    }
+    let area_labels: Vec<str> = ["c1", "c2", "c3", "c4", "c5", "c6", "c7", "c8"]
+    let area_series: Vec<ekg.Series> = [
+        ekg.Series { name: "Killed %", values: [48.0, 62.0, 71.5, 79.0, 86.6, 92.0, 96.5, 100.0] }
+        ekg.Series { name: "Cache Hit %", values: [0.0, 34.0, 58.0, 72.0, 84.0, 91.0, 95.0, 98.5] }
+    ]
+    let p2 = std.path.join(out_dir, "area.svg")
+    std.sys.write_text(p2, ekg.render_area(area_cfg, area_labels.view_of(), area_series.view_of())) catch {
+        std.sys.IoError { .. } => fail ekg.EkgError { message: "failed to write '$p2'" }
+    }
+    written.push(p2)
+
+    // 3. Grouped Bar chart
+    let bar_cfg = ekg.ChartConfig {
+        title: "Blood DevTools Suite Binary Footprint"
+        subtitle: "Standalone native binaries compiled with blood build (KB, 0 dependencies)"
+        theme
+        show_values: true
+    }
+    let bar_labels: Vec<str> = ["ekg", "bloodbank", "serum", "vein", "lancet"]
+    let bar_series: Vec<ekg.Series> = [
+        ekg.Series { name: "Binary (KB)", values: [780.0, 859.0, 940.0, 1120.0, 1310.0] }
+        ekg.Series { name: "Test Time (ms)", values: [180.0, 210.0, 245.0, 290.0, 410.0] }
+    ]
+    let p3 = std.path.join(out_dir, "bar.svg")
+    std.sys.write_text(p3, ekg.render_bar(bar_cfg, bar_labels.view_of(), bar_series.view_of())) catch {
+        std.sys.IoError { .. } => fail ekg.EkgError { message: "failed to write '$p3'" }
+    }
+    written.push(p3)
+
+    // 4. Scatter / Bubble plot
+    let scat_cfg = ekg.ChartConfig {
+        title: "Throughput vs. Tail Latency"
+        subtitle: "Pure Blood workers (req/s vs. p99 ms, bubble radius = memory MB)"
+        theme
+    }
+    let scat_names: Vec<str> = ["PoolTasks", "Single-Thread"]
+    let scat_pts: Vec<ekg.ScatterPoint> = [
+        ekg.ScatterPoint { x: 12.0, y: 4.2, r: 7.0, series_idx: 0, label: "1w" }
+        ekg.ScatterPoint { x: 28.0, y: 5.1, r: 9.0, series_idx: 0, label: "2w" }
+        ekg.ScatterPoint { x: 54.0, y: 6.8, r: 12.0, series_idx: 0, label: "4w" }
+        ekg.ScatterPoint { x: 89.0, y: 9.4, r: 15.0, series_idx: 0, label: "8w" }
+        ekg.ScatterPoint { x: 118.0, y: 12.6, r: 18.0, series_idx: 0, label: "12w" }
+        ekg.ScatterPoint { x: 14.0, y: 16.5, r: 8.0, series_idx: 1 }
+        ekg.ScatterPoint { x: 24.0, y: 24.0, r: 10.0, series_idx: 1 }
+        ekg.ScatterPoint { x: 32.0, y: 38.2, r: 12.0, series_idx: 1 }
+    ]
+    let p4 = std.path.join(out_dir, "scatter.svg")
+    std.sys.write_text(p4, ekg.render_scatter(scat_cfg, scat_names.view_of(), scat_pts.view_of())) catch {
+        std.sys.IoError { .. } => fail ekg.EkgError { message: "failed to write '$p4'" }
+    }
+    written.push(p4)
+
+    // 5. Heatmap
+    let heat_cfg = ekg.ChartConfig {
+        title: "CI Latency Heatmap by Hour & Runner"
+        subtitle: "Average verification seconds across weekday windows"
+        theme
+        show_values: true
+    }
+    let heat_data = ekg.HeatmapData {
+        rows: ["Mon", "Tue", "Wed", "Thu", "Fri"]
+        cols: ["00h", "04h", "08h", "12h", "16h", "20h"]
+        values: [
+            [18.0, 21.0, 34.0, 48.0, 42.0, 24.0]
+            [16.0, 19.0, 39.0, 56.0, 49.0, 27.0]
+            [17.0, 22.0, 44.0, 62.0, 54.0, 31.0]
+            [19.0, 25.0, 41.0, 59.0, 65.0, 35.0]
+            [15.0, 18.0, 32.0, 45.0, 38.0, 20.0]
+        ]
+    }
+    let p5 = std.path.join(out_dir, "heatmap.svg")
+    std.sys.write_text(p5, ekg.render_heatmap(heat_cfg, heat_data)) catch {
+        std.sys.IoError { .. } => fail ekg.EkgError { message: "failed to write '$p5'" }
+    }
+    written.push(p5)
+
+    // 6. Candlestick (OHLC)
+    let candle_cfg = ekg.ChartConfig {
+        title: "Latency Distribution OHLC (ms)"
+        subtitle: "Open / High / Low / Close response percentiles per release"
+        theme
+    }
+    let candles: Vec<ekg.Candle> = [
+        ekg.Candle { label: "r1", open: 48.0, high: 56.0, low: 41.0, close: 44.0 }
+        ekg.Candle { label: "r2", open: 44.0, high: 49.0, low: 36.0, close: 39.0 }
+        ekg.Candle { label: "r3", open: 39.0, high: 45.0, low: 34.0, close: 42.0 }
+        ekg.Candle { label: "r4", open: 42.0, high: 44.0, low: 28.0, close: 31.0 }
+        ekg.Candle { label: "r5", open: 31.0, high: 36.0, low: 22.0, close: 25.0 }
+        ekg.Candle { label: "r6", open: 25.0, high: 29.0, low: 17.0, close: 19.0 }
+        ekg.Candle { label: "r7", open: 19.0, high: 24.0, low: 15.0, close: 22.0 }
+        ekg.Candle { label: "r8", open: 22.0, high: 23.0, low: 12.0, close: 14.0 }
+    ]
+    let p6 = std.path.join(out_dir, "candlestick.svg")
+    std.sys.write_text(p6, ekg.render_candlestick(candle_cfg, candles.view_of())) catch {
+        std.sys.IoError { .. } => fail ekg.EkgError { message: "failed to write '$p6'" }
+    }
+    written.push(p6)
+
+    // 7. Donut chart
+    let donut_cfg = ekg.ChartConfig {
+        title: "Blood Ecosystem Package Breakdown"
+        subtitle: "Distribution across blood.so & awesome-blood categories"
+        theme
+        center_label: "227"
+    }
+    let slices: Vec<ekg.DonutSlice> = [
+        ekg.DonutSlice { label: "Libraries", value: 74.0 }
+        ekg.DonutSlice { label: "Dev Tools", value: 41.0 }
+        ekg.DonutSlice { label: "CLI Apps", value: 38.0 }
+        ekg.DonutSlice { label: "Systems & Media", value: 34.0 }
+        ekg.DonutSlice { label: "Games & Demos", value: 24.0 }
+        ekg.DonutSlice { label: "Tooling & Docs", value: 16.0 }
+    ]
+    let p7 = std.path.join(out_dir, "donut.svg")
+    std.sys.write_text(p7, ekg.render_donut(donut_cfg, slices.view_of())) catch {
+        std.sys.IoError { .. } => fail ekg.EkgError { message: "failed to write '$p7'" }
+    }
+    written.push(p7)
+
+    written
+}

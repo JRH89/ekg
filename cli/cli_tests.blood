@@ -1,0 +1,18 @@
+namespace ekg_cli
+
+test "generate_showcase writes all 7 SVG files" {
+    provide { std.sys.Host } {
+        let tmp_res = try std.r#test.TempDir.with_prefix("ekg-showcase-test")
+        let .Ok(tmp) = tmp_res else {
+            assert(false)
+            return
+        }
+        let files = (try generate_showcase(tmp.path(), .Crimson)).ok() ?? []
+        assert(files.len() == 7)
+        for f in files {
+            let exists = std.sys.Fs.exists(f) ?? false
+            assert(exists)
+        }
+        let _ = try tmp.close()
+    }
+}

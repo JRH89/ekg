@@ -23,7 +23,7 @@ jobs:
           blood test
           blood check
           blood lint
-          blood build -o ekg
+          blood build ekg_cli.main -o ekg
           ./ekg --version
           ./ekg spark 4,12,8,24,18,32,27 --no-color
           ./ekg showcase -o /tmp/ekg-ci-showcase
