@@ -1,0 +1,93 @@
+namespace ekg
+
+test "pure-Blood trig accuracy" {
+    let s0 = sin_f64(0.0)
+    let s90 = sin_f64(PI * 0.5)
+    let c0 = cos_f64(0.0)
+    assert(s0 > -0.0001 && s0 < 0.0001)
+    assert(s90 > 0.9999 && s90 < 1.0001)
+    assert(c0 > 0.9999 && c0 < 1.0001)
+}
+
+test "xml_escape and fmt_num format safely" {
+    assert(xml_escape("A < B & \"C\"") == "A &lt; B &amp; &quot;C&quot;")
+    assert(fmt_num(42.0) == "42")
+    assert(fmt_num(12.5) == "12.5")
+    assert(fmt_num(-3.4) == "-3.4")
+}
+
+test "render_line and render_area emit valid SVG with curves and legend" {
+    let cfg = ChartConfig { title: "Latency <ms>", theme: .Crimson, smooth: true }
+    let labels: Vec<str> = ["Mon", "Tue", "Wed", "Thu"]
+    let series: Vec<Series> = [Series { name: "p99", values: [12.0, 18.5, 14.0, 9.2] }]
+    let svg = render_area(cfg, labels.view_of(), series.view_of())
+    assert(svg.starts_with("<svg "))
+    assert(svg.contains("Latency &lt;ms&gt;"))
+    assert(svg.contains("url(#ekg-grad-0)"))
+    assert(svg.contains("</svg>"))
+}
+
+test "render_bar, scatter, heatmap, candlestick, and donut all emit valid SVG" {
+    let cfg = ChartConfig { title: "Chart", theme: .Neon, show_values: true }
+    let labels: Vec<str> = ["A", "B", "C"]
+    let bar_s: Vec<Series> = [Series { name: "S1", values: [10.0, 25.0, 18.0] }]
+    let bar = render_bar(cfg, labels.view_of(), bar_s.view_of())
+    assert(bar.contains("<rect ") && bar.contains("</svg>"))
+
+    let scat_names: Vec<str> = ["Run A"]
+    let pts: Vec<ScatterPoint> = [
+        ScatterPoint { x: 1.0, y: 2.0, r: 6.0, series_idx: 0, label: "p1" }
+        ScatterPoint { x: 5.0, y: 8.0, r: 10.0, series_idx: 0, label: "p2" }
+    ]
+    let scat = render_scatter(cfg, scat_names.view_of(), pts.view_of())
+    assert(scat.contains("<circle ") && scat.contains("p2"))
+
+    let hm = render_heatmap(cfg, HeatmapData {
+        rows: ["R1", "R2"]
+        cols: ["C1", "C2"]
+        values: [[1.0, 5.0], [3.0, 9.0]]
+    })
+    assert(hm.contains("R1") && hm.contains("C2"))
+
+    let candles: Vec<Candle> = [
+        Candle { label: "D1", open: 10.0, high: 15.0, low: 8.0, close: 13.0 }
+        Candle { label: "D2", open: 13.0, high: 14.0, low: 9.0, close: 10.0 }
+    ]
+    let cs = render_candlestick(cfg, candles.view_of())
+    assert(cs.contains("Bullish") && cs.contains("Bearish"))
+
+    let slices: Vec<DonutSlice> = [
+        DonutSlice { label: "Core", value: 60.0 }
+        DonutSlice { label: "UI", value: 40.0 }
+    ]
+    let dn = render_donut(cfg, slices.view_of())
+    assert(dn.contains("<path d=\"M ") && dn.contains("TOTAL"))
+}
+
+test "terminal sparkline and bar chart render unicode blocks" {
+    let vals: Vec<f64> = [1.0, 3.0, 7.0, 2.0, 8.0]
+    let sp = render_sparkline(vals.view_of(), false)
+    assert(sp.contains("▁") && sp.contains("█"))
+
+    let labels: Vec<str> = ["lancet", "vein"]
+    let bvals: Vec<f64> = [100.0, 50.0]
+    let tb = render_term_bars(labels.view_of(), bvals.view_of(), 20, false)
+    assert(tb.contains("lancet") && tb.contains("█") && tb.contains("░"))
+}
+
+test "generate_showcase writes all 7 SVG files" {
+    provide { std.sys.Host } {
+        let tmp_res = try std.r#test.TempDir.with_prefix("ekg-showcase-test")
+        let .Ok(tmp) = tmp_res else {
+            assert(false)
+            return
+        }
+        let files = (try generate_showcase(tmp.path(), .Crimson)).ok() ?? []
+        assert(files.len() == 7)
+        for f in files {
+            let exists = std.sys.Fs.exists(f) ?? false
+            assert(exists)
+        }
+        let _ = try tmp.close()
+    }
+}

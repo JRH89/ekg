@@ -1,0 +1,114 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 880 440" width="880" height="440" role="img">
+  <defs>
+    <filter id="ekg-glow" x="-20%" y="-20%" width="140%" height="140%">
+      <feGaussianBlur stdDeviation="3" result="blur"/>
+      <feMerge><feMergeNode in="blur"/><feMergeNode in="SourceGraphic"/></feMerge>
+    </filter>
+    <linearGradient id="ekg-grad-0" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#38bdf8" stop-opacity="0.38"/>
+      <stop offset="100%" stop-color="#38bdf8" stop-opacity="0.02"/>
+    </linearGradient>
+    <linearGradient id="ekg-grad-1" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#a78bfa" stop-opacity="0.38"/>
+      <stop offset="100%" stop-color="#a78bfa" stop-opacity="0.02"/>
+    </linearGradient>
+    <linearGradient id="ekg-grad-2" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#34d399" stop-opacity="0.38"/>
+      <stop offset="100%" stop-color="#34d399" stop-opacity="0.02"/>
+    </linearGradient>
+    <linearGradient id="ekg-grad-3" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#fbbf24" stop-opacity="0.38"/>
+      <stop offset="100%" stop-color="#fbbf24" stop-opacity="0.02"/>
+    </linearGradient>
+    <linearGradient id="ekg-grad-4" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#f472b6" stop-opacity="0.38"/>
+      <stop offset="100%" stop-color="#f472b6" stop-opacity="0.02"/>
+    </linearGradient>
+    <linearGradient id="ekg-grad-5" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#fb923c" stop-opacity="0.38"/>
+      <stop offset="100%" stop-color="#fb923c" stop-opacity="0.02"/>
+    </linearGradient>
+  </defs>
+  <style>
+    .t-title { font: 800 18px Inter, system-ui, -apple-system, sans-serif; fill: #f8fafc; }
+    .t-sub { font: 500 12px Inter, system-ui, -apple-system, sans-serif; fill: #94a3b8; }
+    .t-axis { font: 500 11px 'JetBrains Mono', ui-monospace, monospace; fill: #94a3b8; }
+    .t-val { font: 700 11px 'JetBrains Mono', ui-monospace, monospace; fill: #f8fafc; }
+    .t-leg { font: 600 12px Inter, system-ui, -apple-system, sans-serif; fill: #f8fafc; }
+    .t-kpi { font: 800 28px 'JetBrains Mono', ui-monospace, monospace; fill: #f8fafc; }
+  </style>
+  <rect x="0.5" y="0.5" width="879" height="439" rx="16" fill="#0b0f17" stroke="#1f2937"/>
+  <text x="28" y="34" class="t-title">CI Latency Heatmap by Hour &amp; Runner</text>
+  <text x="28" y="54" class="t-sub">Average verification seconds across weekday windows</text>
+  <text x="152.92" y="410" text-anchor="middle" class="t-axis">00h</text>
+  <text x="279.75" y="410" text-anchor="middle" class="t-axis">04h</text>
+  <text x="406.58" y="410" text-anchor="middle" class="t-axis">08h</text>
+  <text x="533.42" y="410" text-anchor="middle" class="t-axis">12h</text>
+  <text x="660.25" y="410" text-anchor="middle" class="t-axis">16h</text>
+  <text x="787.08" y="410" text-anchor="middle" class="t-axis">20h</text>
+  <text x="82" y="120" text-anchor="end" class="t-axis">Mon</text>
+  <rect x="92" y="88" width="121.83" height="56" rx="6" fill="#241322"/>
+  <text x="152.92" y="120" text-anchor="middle" class="t-val">18</text>
+  <rect x="218.83" y="88" width="121.83" height="56" rx="6" fill="#351325"/>
+  <text x="279.75" y="120" text-anchor="middle" class="t-val">21</text>
+  <rect x="345.67" y="88" width="121.83" height="56" rx="6" fill="#7d1232"/>
+  <text x="406.58" y="120" text-anchor="middle" class="t-val">34</text>
+  <rect x="472.50" y="88" width="121.83" height="56" rx="6" fill="#bc3051"/>
+  <text x="533.42" y="120" text-anchor="middle" class="t-val">48</text>
+  <rect x="599.33" y="88" width="121.83" height="56" rx="6" fill="#a6193f"/>
+  <text x="660.25" y="120" text-anchor="middle" class="t-val">42</text>
+  <rect x="726.17" y="88" width="121.83" height="56" rx="6" fill="#461328"/>
+  <text x="787.08" y="120" text-anchor="middle" class="t-val">24</text>
+  <text x="82" y="181" text-anchor="end" class="t-axis">Tue</text>
+  <rect x="92" y="149" width="121.83" height="56" rx="6" fill="#191320"/>
+  <text x="152.92" y="181" text-anchor="middle" class="t-val">16</text>
+  <rect x="218.83" y="149" width="121.83" height="56" rx="6" fill="#2a1323"/>
+  <text x="279.75" y="181" text-anchor="middle" class="t-val">19</text>
+  <rect x="345.67" y="149" width="121.83" height="56" rx="6" fill="#991237"/>
+  <text x="406.58" y="181" text-anchor="middle" class="t-val">39</text>
+  <rect x="472.50" y="149" width="121.83" height="56" rx="6" fill="#d94e69"/>
+  <text x="533.42" y="181" text-anchor="middle" class="t-val">56</text>
+  <rect x="599.33" y="149" width="121.83" height="56" rx="6" fill="#c03454"/>
+  <text x="660.25" y="181" text-anchor="middle" class="t-val">49</text>
+  <rect x="726.17" y="149" width="121.83" height="56" rx="6" fill="#56132b"/>
+  <text x="787.08" y="181" text-anchor="middle" class="t-val">27</text>
+  <text x="82" y="242" text-anchor="end" class="t-axis">Wed</text>
+  <rect x="92" y="210" width="121.83" height="56" rx="6" fill="#1f1321"/>
+  <text x="152.92" y="242" text-anchor="middle" class="t-val">17</text>
+  <rect x="218.83" y="210" width="121.83" height="56" rx="6" fill="#3a1326"/>
+  <text x="279.75" y="242" text-anchor="middle" class="t-val">22</text>
+  <rect x="345.67" y="210" width="121.83" height="56" rx="6" fill="#ad2145"/>
+  <text x="406.58" y="242" text-anchor="middle" class="t-val">44</text>
+  <rect x="472.50" y="210" width="121.83" height="56" rx="6" fill="#ef657b"/>
+  <text x="533.42" y="242" text-anchor="middle" class="t-val">62</text>
+  <rect x="599.33" y="210" width="121.83" height="56" rx="6" fill="#d24763"/>
+  <text x="660.25" y="242" text-anchor="middle" class="t-val">54</text>
+  <rect x="726.17" y="210" width="121.83" height="56" rx="6" fill="#6c122f"/>
+  <text x="787.08" y="242" text-anchor="middle" class="t-val">31</text>
+  <text x="82" y="303" text-anchor="end" class="t-axis">Thu</text>
+  <rect x="92" y="271" width="121.83" height="56" rx="6" fill="#2a1323"/>
+  <text x="152.92" y="303" text-anchor="middle" class="t-val">19</text>
+  <rect x="218.83" y="271" width="121.83" height="56" rx="6" fill="#4b1329"/>
+  <text x="279.75" y="303" text-anchor="middle" class="t-val">25</text>
+  <rect x="345.67" y="271" width="121.83" height="56" rx="6" fill="#a2153c"/>
+  <text x="406.58" y="303" text-anchor="middle" class="t-val">41</text>
+  <rect x="472.50" y="271" width="121.83" height="56" rx="6" fill="#e45a72"/>
+  <text x="533.42" y="303" text-anchor="middle" class="t-val">59</text>
+  <rect x="599.33" y="271" width="121.83" height="56" rx="6" fill="#fb7185"/>
+  <text x="660.25" y="303" text-anchor="middle" class="t-val">65</text>
+  <rect x="726.17" y="271" width="121.83" height="56" rx="6" fill="#831233"/>
+  <text x="787.08" y="303" text-anchor="middle" class="t-val">35</text>
+  <text x="82" y="364" text-anchor="end" class="t-axis">Fri</text>
+  <rect x="92" y="332" width="121.83" height="56" rx="6" fill="#14141f"/>
+  <text x="152.92" y="364" text-anchor="middle" class="t-val">15</text>
+  <rect x="218.83" y="332" width="121.83" height="56" rx="6" fill="#241322"/>
+  <text x="279.75" y="364" text-anchor="middle" class="t-val">18</text>
+  <rect x="345.67" y="332" width="121.83" height="56" rx="6" fill="#721230"/>
+  <text x="406.58" y="364" text-anchor="middle" class="t-val">32</text>
+  <rect x="472.50" y="332" width="121.83" height="56" rx="6" fill="#b12548"/>
+  <text x="533.42" y="364" text-anchor="middle" class="t-val">45</text>
+  <rect x="599.33" y="332" width="121.83" height="56" rx="6" fill="#931236"/>
+  <text x="660.25" y="364" text-anchor="middle" class="t-val">38</text>
+  <rect x="726.17" y="332" width="121.83" height="56" rx="6" fill="#2f1324"/>
+  <text x="787.08" y="364" text-anchor="middle" class="t-val">20</text>
+</svg>

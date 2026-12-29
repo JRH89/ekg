@@ -1,0 +1,63 @@
+namespace ekg
+
+/// Renders a Unicode block sparkline (`▁▂▃▄▅▆▇█`) with optional ANSI crimson/emerald tinting.
+pub fn render_sparkline(values: [f64], color: bool) -> str {
+    if values.len() == 0 { return "" }
+    let lo = values[0]
+    let hi = values[0]
+    for v in values {
+        if v < lo { lo = v }
+        if v > hi { hi = v }
+    }
+    let span = hi - lo
+    let blocks: Vec<str> = ["▁", "▂", "▃", "▄", "▅", "▆", "▇", "█"]
+    let out = std.bytes.Bytes.with_capacity(values.len() * 8)
+    if color { out.push_str("\x1b[38;5;203m") }
+    for v in values {
+        let norm = if span <= 0.0000001 { 0.5 } else { (v - lo) / span }
+        let idx = (norm * 7.0 + 0.5).to_u64()
+        let clamped = std.num.min(idx, 7)
+        out.push_str(blocks[clamped])
+    }
+    if color { out.push_str("\x1b[0m") }
+    out.to_str() ?? ""
+}
+
+/// Renders a horizontal ANSI bar chart in the terminal with aligned labels and values.
+pub fn render_term_bars(labels: [str], values: [f64], max_bar_width: u64, color: bool) -> str {
+    let n = std.num.min(labels.len(), values.len())
+    if n == 0 { return "" }
+
+    let max_lbl: u64 = 0
+    let max_val: f64 = 0.0000001
+    for i in 0..n {
+        if labels[i].len() > max_lbl { max_lbl = labels[i].len() }
+        let av = if values[i] < 0.0 { -values[i] } else { values[i] }
+        if av > max_val { max_val = av }
+    }
+    let width = if max_bar_width < 8 { 8 } else { max_bar_width }
+
+    let out = std.bytes.Bytes.with_capacity(n * (width + 48))
+    for i in 0..n {
+        let lbl = labels[i]
+        out.push_str("  ")
+        out.push_str(lbl)
+        let pad = max_lbl - lbl.len() + 2
+        for _ in 0..pad { out.push_byte(' ') }
+
+        let av = if values[i] < 0.0 { -values[i] } else { values[i] }
+        let bar_len = ((av / max_val) * width.to_f64() + 0.5).to_u64()
+        let filled = std.num.min(bar_len, width)
+
+        if color { out.push_str("\x1b[38;5;197m") }
+        for _ in 0..filled { out.push_str("█") }
+        if color { out.push_str("\x1b[90m") }
+        for _ in filled..width { out.push_str("░") }
+        if color { out.push_str("\x1b[0m") }
+
+        out.push_str("  ")
+        out.push_str(fmt_num(values[i]))
+        out.push_byte('\n')
+    }
+    out.to_str() ?? ""
+}

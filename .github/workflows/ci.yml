@@ -1,0 +1,30 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Blood
+        run: |
+          curl -fsSL https://raw.githubusercontent.com/anomalyco/blood/HEAD/tools/install/install.sh -o install.sh
+          sh install.sh
+          echo "$HOME/.blood/bin" >> "$GITHUB_PATH"
+
+      - name: Test, check, lint, and build ekg
+        run: |
+          blood --version
+          blood test
+          blood check
+          blood lint
+          blood build -o ekg
+          ./ekg --version
+          ./ekg spark 4,12,8,24,18,32,27 --no-color
+          ./ekg showcase -o /tmp/ekg-ci-showcase
+          ls -la /tmp/ekg-ci-showcase/*.svg

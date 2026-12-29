@@ -1,0 +1,309 @@
+namespace ekg
+
+pub const VERSION: str = "1.0.0"
+pub const PI: f64 = 3.14159265358979323846
+pub const TAU: f64 = 6.28318530717958647692
+
+pub struct EkgError {
+    pub message: str
+}
+
+@derive(Copy, Eq)
+pub enum ThemeKind {
+    Crimson
+    Obsidian
+    Paper
+    Neon
+}
+
+pub struct ThemePalette {
+    pub name: str
+    pub bg: str
+    pub panel: str
+    pub border: str
+    pub grid: str
+    pub text: str
+    pub muted: str
+    pub up: str
+    pub down: str
+    pub series: Vec<str>
+}
+
+pub struct ChartConfig {
+    pub title: str = ""
+    pub subtitle: str = ""
+    pub width: u64 = 880
+    pub height: u64 = 440
+    pub theme: ThemeKind = .Crimson
+    pub smooth: bool = true
+    pub show_points: bool = true
+    pub show_values: bool = false
+    pub show_grid: bool = true
+    pub show_legend: bool = true
+    pub y_label: str = ""
+    pub x_label: str = ""
+    pub center_label: str = ""
+}
+
+pub struct Series {
+    pub name: str
+    pub values: Vec<f64>
+    pub color: str = ""
+}
+
+pub struct ScatterPoint {
+    pub x: f64
+    pub y: f64
+    pub r: f64 = 6.0
+    pub series_idx: u64 = 0
+    pub label: str = ""
+}
+
+pub struct Candle {
+    pub label: str
+    pub open: f64
+    pub high: f64
+    pub low: f64
+    pub close: f64
+}
+
+pub struct DonutSlice {
+    pub label: str
+    pub value: f64
+    pub color: str = ""
+}
+
+pub struct HeatmapData {
+    pub rows: Vec<str>
+    pub cols: Vec<str>
+    pub values: Vec<Vec<f64>>
+}
+
+/// Parses a theme name (`crimson`, `obsidian`, `paper`, `neon`).
+pub fn parse_theme(raw: str) -> ThemeKind fails { EkgError } {
+    let s = to_lower_ascii(raw.trim())
+    if s == "crimson" || s == "blood" || s.is_empty() { return .Crimson }
+    if s == "obsidian" || s == "dark" { return .Obsidian }
+    if s == "paper" || s == "light" { return .Paper }
+    if s == "neon" || s == "synth" { return .Neon }
+    fail EkgError { message: "unknown theme '$raw' (expected: crimson, obsidian, paper, neon)" }
+}
+
+/// Returns the color palette for a built-in theme.
+pub fn theme_palette(kind: ThemeKind) -> ThemePalette {
+    match kind {
+        .Crimson => ThemePalette {
+            name: "crimson"
+            bg: "#09090d"
+            panel: "#111118"
+            border: "#272736"
+            grid: "#1e1e2c"
+            text: "#fafafa"
+            muted: "#9ca3af"
+            up: "#10b981"
+            down: "#e11d48"
+            series: ["#e11d48", "#22d3ee", "#10b981", "#f59e0b", "#c084fc", "#fb7185"]
+        }
+        .Obsidian => ThemePalette {
+            name: "obsidian"
+            bg: "#0b0f17"
+            panel: "#111827"
+            border: "#1f2937"
+            grid: "#1e293b"
+            text: "#f8fafc"
+            muted: "#94a3b8"
+            up: "#34d399"
+            down: "#f43f5e"
+            series: ["#38bdf8", "#a78bfa", "#34d399", "#fbbf24", "#f472b6", "#fb923c"]
+        }
+        .Paper => ThemePalette {
+            name: "paper"
+            bg: "#ffffff"
+            panel: "#f8fafc"
+            border: "#e2e8f0"
+            grid: "#e2e8f0"
+            text: "#0f172a"
+            muted: "#64748b"
+            up: "#059669"
+            down: "#dc2626"
+            series: ["#e11d48", "#2563eb", "#059669", "#d97706", "#7c3aed", "#0891b2"]
+        }
+        .Neon => ThemePalette {
+            name: "neon"
+            bg: "#070312"
+            panel: "#120826"
+            border: "#2e1a5e"
+            grid: "#231247"
+            text: "#f5f3ff"
+            muted: "#a78bfa"
+            up: "#00f5d4"
+            down: "#ff2a85"
+            series: ["#ff2a85", "#00f5d4", "#fee440", "#9b5de5", "#00bbf9", "#ff6d00"]
+        }
+    }
+}
+
+/// Picks a series color from an explicit override or the theme's palette.
+pub fn series_color(pal: ThemePalette, idx: u64, override_color: str) -> str {
+    if !override_color.is_empty() { return override_color.clone() }
+    if pal.series.is_empty() { return "#e11d48" }
+    pal.series[idx % pal.series.len()].clone()
+}
+
+pub fn to_lower_ascii(s: str) -> str {
+    let bytes = std.bytes.of_str(s)
+    let out = std.bytes.Bytes.with_capacity(bytes.len())
+    for i in 0..bytes.len() {
+        let b = bytes[i]
+        if b >= 65 && b <= 90 { out.push_byte(b + 32) } else { out.push_byte(b) }
+    }
+    out.to_str() ?? s.clone()
+}
+
+/// Escapes special XML characters for safe SVG text nodes and attributes.
+pub fn xml_escape(s: str) -> str {
+    let out = std.bytes.Bytes.with_capacity(s.len() + 8)
+    let bytes = std.bytes.of_str(s)
+    for i in 0..bytes.len() {
+        let b = bytes[i]
+        if b == 38 { out.push_str("&amp;") }
+        else if b == 60 { out.push_str("&lt;") }
+        else if b == 62 { out.push_str("&gt;") }
+        else if b == 34 { out.push_str("&quot;") }
+        else if b == 39 { out.push_str("&#39;") }
+        else { out.push_byte(b) }
+    }
+    out.to_str() ?? ""
+}
+
+/// Formats an `f64` with 1 decimal place (or integer if whole) for SVG coordinates & labels.
+pub fn fmt_num(v: f64) -> str {
+    let neg = v < 0.0
+    let av = if neg { -v } else { v }
+    let scaled = (av * 10.0 + 0.5).to_u64()
+    let whole = scaled / 10
+    let frac = scaled % 10
+    let out = std.bytes.Bytes.with_capacity(24)
+    if neg && scaled > 0 { out.push_byte('-') }
+    out.push_u64(whole)
+    if frac > 0 {
+        out.push_byte('.')
+        out.push_u64(frac)
+    }
+    out.to_str() ?? "0"
+}
+
+/// Formats an `f64` with 2 decimal places for precise SVG paths.
+pub fn fmt_coord(v: f64) -> str {
+    let neg = v < 0.0
+    let av = if neg { -v } else { v }
+    let scaled = (av * 100.0 + 0.5).to_u64()
+    let whole = scaled / 100
+    let frac = scaled % 100
+    let out = std.bytes.Bytes.with_capacity(24)
+    if neg && scaled > 0 { out.push_byte('-') }
+    out.push_u64(whole)
+    if frac > 0 {
+        out.push_byte('.')
+        if frac < 10 { out.push_byte('0') }
+        out.push_u64(frac)
+    }
+    out.to_str() ?? "0"
+}
+
+/// Wraps angle `rad` into `[-PI, PI]`.
+priv fn wrap_angle(rad: f64) -> f64 {
+    let x = rad
+    while x > PI { x -= TAU }
+    while x < -PI { x += TAU }
+    x
+}
+
+/// Pure-Blood Taylor-series sine accurate to ~1e-9 across all angles.
+pub fn sin_f64(rad: f64) -> f64 {
+    let x = wrap_angle(rad)
+    let x2 = x * x
+    let term = x
+    let sum = x
+    let i: u64 = 1
+    while i <= 8 {
+        let d1 = (2 * i).to_f64()
+        let d2 = (2 * i + 1).to_f64()
+        term = -term * x2 / (d1 * d2)
+        sum += term
+        i += 1
+    }
+    sum
+}
+
+/// Pure-Blood cosine via `sin(x + PI/2)`.
+pub fn cos_f64(rad: f64) -> f64 {
+    sin_f64(rad + PI * 0.5)
+}
+
+/// Parses a comma-separated list of numbers (e.g. `"12,19.5,27,42"`).
+pub fn parse_csv_f64(s: str) -> Vec<f64> fails { EkgError } {
+    let out: Vec<f64> = []
+    for part in s.split(",") {
+        let t = part.trim()
+        if t.is_empty() { continue }
+        let v = std.num.parse_f64(t) catch {
+            std.Malformed { .. } => fail EkgError { message: "invalid number '$t' in data list" }
+        }
+        out.push(v)
+    }
+    out
+}
+
+/// Parses a comma-separated list of labels.
+pub fn parse_csv_str(s: str) -> Vec<str> {
+    let out: Vec<str> = []
+    for part in s.split(",") {
+        let t = part.trim()
+        if !t.is_empty() { out.push(t) }
+    }
+    out
+}
+
+/// Converts a single RGB channel (0..255) to 2-char lowercase hex.
+priv fn push_hex2(mut out: std.bytes.Bytes, v: u64) {
+    let clamped = std.num.min(v, 255)
+    let hi = clamped / 16
+    let lo = clamped % 16
+    let h_byte: u8 = if hi < 10 { (48 + hi).to_u8() } else { (87 + hi).to_u8() }
+    let l_byte: u8 = if lo < 10 { (48 + lo).to_u8() } else { (87 + lo).to_u8() }
+    out.push_byte(h_byte)
+    out.push_byte(l_byte)
+}
+
+/// Interpolates a heatmap color from dark obsidian -> crimson -> bright rose/amber for `t` in `[0, 1]`.
+pub fn heatmap_color(t_in: f64, is_light: bool) -> str {
+    let t = if t_in < 0.0 { 0.0 } else if t_in > 1.0 { 1.0 } else { t_in }
+    let r: u64 = 0
+    let g: u64 = 0
+    let b: u64 = 0
+    if is_light {
+        // Light paper: #f1f5f9 -> #fda4af -> #e11d48 -> #881337
+        r = (241.0 - t * 105.0).to_u64()
+        g = (245.0 - t * 226.0).to_u64()
+        b = (249.0 - t * 194.0).to_u64()
+    } else if t < 0.5 {
+        let u = t * 2.0
+        // #14141f -> #9f1239
+        r = (20.0 + u * 139.0).to_u64()
+        g = (20.0 - u * 2.0).to_u64()
+        b = (31.0 + u * 26.0).to_u64()
+    } else {
+        let u = (t - 0.5) * 2.0
+        // #9f1239 -> #fb7185
+        r = (159.0 + u * 92.0).to_u64()
+        g = (18.0 + u * 95.0).to_u64()
+        b = (57.0 + u * 76.0).to_u64()
+    }
+    let out = std.bytes.Bytes.with_capacity(8)
+    out.push_byte('#')
+    push_hex2(mut out, r)
+    push_hex2(mut out, g)
+    push_hex2(mut out, b)
+    out.to_str() ?? "#e11d48"
+}

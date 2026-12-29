@@ -1,0 +1,552 @@
+namespace ekg
+
+@derive(Copy)
+priv struct PlotBox {
+    x: f64
+    y: f64
+    w: f64
+    h: f64
+}
+
+@derive(Copy)
+priv struct AxisBounds {
+    lo: f64
+    hi: f64
+    span: f64
+}
+
+priv fn compute_bounds(min_v: f64, max_v: f64, include_zero: bool) -> AxisBounds {
+    let lo = min_v
+    let hi = max_v
+    if include_zero && lo > 0.0 { lo = 0.0 }
+    if include_zero && hi < 0.0 { hi = 0.0 }
+    let raw_span = hi - lo
+    if raw_span <= 0.000001 {
+        lo -= 1.0
+        hi += 1.0
+    } else {
+        let pad = raw_span * 0.08
+        if !include_zero || lo < 0.0 { lo -= pad }
+        hi += pad
+    }
+    AxisBounds { lo, hi, span: hi - lo }
+}
+
+priv fn map_y(box: PlotBox, b: AxisBounds, val: f64) -> f64 {
+    let norm = (val - b.lo) / b.span
+    box.y + box.h - norm * box.h
+}
+
+priv fn svg_open(mut out: std.bytes.Bytes, cfg: ChartConfig, pal: ThemePalette) {
+    out.push_str("<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 ${cfg.width} ${cfg.height}\" width=\"${cfg.width}\" height=\"${cfg.height}\" role=\"img\">\n")
+    out.push_str("  <defs>\n")
+    out.push_str("    <filter id=\"ekg-glow\" x=\"-20%\" y=\"-20%\" width=\"140%\" height=\"140%\">\n")
+    out.push_str("      <feGaussianBlur stdDeviation=\"3\" result=\"blur\"/>\n")
+    out.push_str("      <feMerge><feMergeNode in=\"blur\"/><feMergeNode in=\"SourceGraphic\"/></feMerge>\n")
+    out.push_str("    </filter>\n")
+    for i in 0..pal.series.len() {
+        let col = pal.series[i]
+        out.push_str("    <linearGradient id=\"ekg-grad-$i\" x1=\"0\" y1=\"0\" x2=\"0\" y2=\"1\">\n")
+        out.push_str("      <stop offset=\"0%\" stop-color=\"$col\" stop-opacity=\"0.38\"/>\n")
+        out.push_str("      <stop offset=\"100%\" stop-color=\"$col\" stop-opacity=\"0.02\"/>\n")
+        out.push_str("    </linearGradient>\n")
+    }
+    out.push_str("  </defs>\n")
+    out.push_str("  <style>\n")
+    out.push_str("    .t-title { font: 800 18px Inter, system-ui, -apple-system, sans-serif; fill: ${pal.text}; }\n")
+    out.push_str("    .t-sub { font: 500 12px Inter, system-ui, -apple-system, sans-serif; fill: ${pal.muted}; }\n")
+    out.push_str("    .t-axis { font: 500 11px 'JetBrains Mono', ui-monospace, monospace; fill: ${pal.muted}; }\n")
+    out.push_str("    .t-val { font: 700 11px 'JetBrains Mono', ui-monospace, monospace; fill: ${pal.text}; }\n")
+    out.push_str("    .t-leg { font: 600 12px Inter, system-ui, -apple-system, sans-serif; fill: ${pal.text}; }\n")
+    out.push_str("    .t-kpi { font: 800 28px 'JetBrains Mono', ui-monospace, monospace; fill: ${pal.text}; }\n")
+    out.push_str("  </style>\n")
+    out.push_str("  <rect x=\"0.5\" y=\"0.5\" width=\"${cfg.width - 1}\" height=\"${cfg.height - 1}\" rx=\"16\" fill=\"${pal.bg}\" stroke=\"${pal.border}\"/>\n")
+}
+
+priv fn svg_header(mut out: std.bytes.Bytes, cfg: ChartConfig) -> f64 {
+    let top: f64 = 32.0
+    if !cfg.title.is_empty() {
+        out.push_str("  <text x=\"28\" y=\"34\" class=\"t-title\">${xml_escape(cfg.title)}</text>\n")
+        top = 56.0
+    }
+    if !cfg.subtitle.is_empty() {
+        let sy: u64 = if cfg.title.is_empty() { 32 } else { 54 }
+        out.push_str("  <text x=\"28\" y=\"$sy\" class=\"t-sub\">${xml_escape(cfg.subtitle)}</text>\n")
+        top = (sy + 20).to_f64()
+    }
+    top
+}
+
+priv fn svg_legend(mut out: std.bytes.Bytes, cfg: ChartConfig, pal: ThemePalette, names: [str], colors: [str]) {
+    if !cfg.show_legend || names.len() == 0 { return }
+    let x: f64 = cfg.width.to_f64() - 28.0
+    let y: f64 = 32.0
+    let idx = names.len()
+    while idx > 0 {
+        idx -= 1
+        let name = names[idx]
+        let col = if idx < colors.len() { colors[idx] } else { series_color(pal, idx, "") }
+        let est_w = (name.len() * 7 + 26).to_f64()
+        x -= est_w
+        out.push_str("  <circle cx=\"${fmt_coord(x + 6.0)}\" cy=\"${fmt_coord(y - 4.0)}\" r=\"4.5\" fill=\"$col\"/>\n")
+        out.push_str("  <text x=\"${fmt_coord(x + 16.0)}\" y=\"${fmt_coord(y)}\" class=\"t-leg\">${xml_escape(name)}</text>\n")
+    }
+}
+
+priv fn svg_y_grid(mut out: std.bytes.Bytes, box: PlotBox, b: AxisBounds, pal: ThemePalette, show_grid: bool) {
+    let ticks: u64 = 5
+    for i in 0..=ticks {
+        let frac = i.to_f64() / ticks.to_f64()
+        let val = b.lo + frac * b.span
+        let y = map_y(box, b, val)
+        if show_grid {
+            out.push_str("  <line x1=\"${fmt_coord(box.x)}\" y1=\"${fmt_coord(y)}\" x2=\"${fmt_coord(box.x + box.w)}\" y2=\"${fmt_coord(y)}\" stroke=\"${pal.grid}\" stroke-width=\"1\" stroke-dasharray=\"3 4\"/>\n")
+        }
+        out.push_str("  <text x=\"${fmt_coord(box.x - 10.0)}\" y=\"${fmt_coord(y + 4.0)}\" text-anchor=\"end\" class=\"t-axis\">${fmt_num(val)}</text>\n")
+    }
+    // Baseline axis
+    out.push_str("  <line x1=\"${fmt_coord(box.x)}\" y1=\"${fmt_coord(box.y + box.h)}\" x2=\"${fmt_coord(box.x + box.w)}\" y2=\"${fmt_coord(box.y + box.h)}\" stroke=\"${pal.border}\" stroke-width=\"1.2\"/>\n")
+}
+
+priv fn build_smooth_path(xs: [f64], ys: [f64], smooth: bool) -> str {
+    let n = std.num.min(xs.len(), ys.len())
+    if n == 0 { return "" }
+    let d = std.bytes.Bytes.with_capacity(n * 32)
+    d.push_str("M ${fmt_coord(xs[0])} ${fmt_coord(ys[0])}")
+    if n == 1 { return d.to_str() ?? "" }
+
+    if !smooth || n == 2 {
+        for i in 1..n {
+            d.push_str(" L ${fmt_coord(xs[i])} ${fmt_coord(ys[i])}")
+        }
+        return d.to_str() ?? ""
+    }
+
+    // Smooth Catmull-Rom to cubic Bezier conversion
+    for i in 0..(n - 1) {
+        let x0 = if i == 0 { xs[0] } else { xs[i - 1] }
+        let y0 = if i == 0 { ys[0] } else { ys[i - 1] }
+        let x1 = xs[i]
+        let y1 = ys[i]
+        let x2 = xs[i + 1]
+        let y2 = ys[i + 1]
+        let x3 = if i + 2 < n { xs[i + 2] } else { xs[n - 1] }
+        let y3 = if i + 2 < n { ys[i + 2] } else { ys[n - 1] }
+
+        let cp1x = x1 + (x2 - x0) / 6.0
+        let cp1y = y1 + (y2 - y0) / 6.0
+        let cp2x = x2 - (x3 - x1) / 6.0
+        let cp2y = y2 - (y3 - y1) / 6.0
+
+        d.push_str(" C ${fmt_coord(cp1x)} ${fmt_coord(cp1y)}, ${fmt_coord(cp2x)} ${fmt_coord(cp2y)}, ${fmt_coord(x2)} ${fmt_coord(y2)}")
+    }
+    d.to_str() ?? ""
+}
+
+/// Renders a single- or multi-series Line chart (with optional translucent area fill).
+pub fn render_line(cfg: ChartConfig, labels: [str], series: [Series], fill_area: bool) -> str {
+    let pal = theme_palette(cfg.theme)
+    let out = std.bytes.Bytes.with_capacity(4096)
+    svg_open(mut out, cfg, pal)
+    let top = svg_header(mut out, cfg)
+
+    let names: Vec<str> = []
+    let colors: Vec<str> = []
+    for i in 0..series.len() {
+        names.push(series[i].name.clone())
+        colors.push(series_color(pal, i, series[i].color))
+    }
+    svg_legend(mut out, cfg, pal, names.view_of(), colors.view_of())
+
+    let box = PlotBox {
+        x: 68.0
+        y: top + 12.0
+        w: cfg.width.to_f64() - 96.0
+        h: cfg.height.to_f64() - top - 62.0
+    }
+
+    let min_v: f64 = 1000000000.0
+    let max_v: f64 = -1000000000.0
+    let max_pts: u64 = labels.len()
+    for s in series {
+        if s.values.len() > max_pts { max_pts = s.values.len() }
+        for v in s.values {
+            if v < min_v { min_v = v }
+            if v > max_v { max_v = v }
+        }
+    }
+    if min_v > max_v { min_v = 0.0; max_v = 10.0 }
+    let b = compute_bounds(min_v, max_v, fill_area)
+    svg_y_grid(mut out, box, b, pal, cfg.show_grid)
+
+    // X-axis labels
+    if labels.len() > 0 {
+        let denom = if labels.len() > 1 { (labels.len() - 1).to_f64() } else { 1.0 }
+        let step: u64 = if labels.len() > 14 { labels.len() / 10 } else { 1 }
+        let i: u64 = 0
+        while i < labels.len() {
+            let x = if labels.len() == 1 { box.x + box.w * 0.5 } else { box.x + (i.to_f64() / denom) * box.w }
+            out.push_str("  <text x=\"${fmt_coord(x)}\" y=\"${fmt_coord(box.y + box.h + 22.0)}\" text-anchor=\"middle\" class=\"t-axis\">${xml_escape(labels[i])}</text>\n")
+            i += step
+        }
+    }
+
+    // Plot each series
+    for si in 0..series.len() {
+        let s = series[si]
+        if s.values.is_empty() { continue }
+        let col = colors[si]
+        let n = s.values.len()
+        let denom = if max_pts > 1 { (max_pts - 1).to_f64() } else { 1.0 }
+        let xs: Vec<f64> = []
+        let ys: Vec<f64> = []
+        for i in 0..n {
+            let x = if max_pts <= 1 { box.x + box.w * 0.5 } else { box.x + (i.to_f64() / denom) * box.w }
+            let y = map_y(box, b, s.values[i])
+            xs.push(x)
+            ys.push(y)
+        }
+        let line_d = build_smooth_path(xs.view_of(), ys.view_of(), cfg.smooth)
+        if fill_area && n > 1 {
+            let base_y = box.y + box.h
+            let grad_id = si % pal.series.len()
+            out.push_str("  <path d=\"$line_d L ${fmt_coord(xs[n - 1])} ${fmt_coord(base_y)} L ${fmt_coord(xs[0])} ${fmt_coord(base_y)} Z\" fill=\"url(#ekg-grad-$grad_id)\"/>\n")
+        }
+        let filt = if si == 0 { " filter=\"url(#ekg-glow)\"" } else { "" }
+        out.push_str("  <path d=\"$line_d\" fill=\"none\" stroke=\"$col\" stroke-width=\"2.6\" stroke-linecap=\"round\" stroke-linejoin=\"round\"$filt/>\n")
+
+        if cfg.show_points {
+            for i in 0..n {
+                out.push_str("  <circle cx=\"${fmt_coord(xs[i])}\" cy=\"${fmt_coord(ys[i])}\" r=\"3.8\" fill=\"${pal.bg}\" stroke=\"$col\" stroke-width=\"2.2\"/>\n")
+                if cfg.show_values {
+                    out.push_str("  <text x=\"${fmt_coord(xs[i])}\" y=\"${fmt_coord(ys[i] - 10.0)}\" text-anchor=\"middle\" class=\"t-val\">${fmt_num(s.values[i])}</text>\n")
+                }
+            }
+        }
+    }
+
+    out.push_str("</svg>\n")
+    out.to_str() ?? ""
+}
+
+/// Renders an Area chart (layered gradient fills under smooth curves).
+pub fn render_area(cfg: ChartConfig, labels: [str], series: [Series]) -> str {
+    render_line(cfg, labels, series, true)
+}
+
+/// Renders a vertical grouped Bar chart with rounded tops and optional value labels.
+pub fn render_bar(cfg: ChartConfig, labels: [str], series: [Series]) -> str {
+    let pal = theme_palette(cfg.theme)
+    let out = std.bytes.Bytes.with_capacity(4096)
+    svg_open(mut out, cfg, pal)
+    let top = svg_header(mut out, cfg)
+
+    let names: Vec<str> = []
+    let colors: Vec<str> = []
+    for i in 0..series.len() {
+        names.push(series[i].name.clone())
+        colors.push(series_color(pal, i, series[i].color))
+    }
+    svg_legend(mut out, cfg, pal, names.view_of(), colors.view_of())
+
+    let box = PlotBox {
+        x: 68.0
+        y: top + 12.0
+        w: cfg.width.to_f64() - 96.0
+        h: cfg.height.to_f64() - top - 62.0
+    }
+
+    let min_v: f64 = 0.0
+    let max_v: f64 = 0.0
+    let cats: u64 = labels.len()
+    for s in series {
+        if s.values.len() > cats { cats = s.values.len() }
+        for v in s.values {
+            if v < min_v { min_v = v }
+            if v > max_v { max_v = v }
+        }
+    }
+    let b = compute_bounds(min_v, max_v, true)
+    svg_y_grid(mut out, box, b, pal, cfg.show_grid)
+
+    if cats > 0 && series.len() > 0 {
+        let group_w = box.w / cats.to_f64()
+        let inner_w = group_w * 0.72
+        let bar_gap: f64 = 4.0
+        let sn = series.len().to_f64()
+        let bar_w = (inner_w - bar_gap * (sn - 1.0)) / sn
+        if bar_w < 4.0 { bar_w = 4.0 }
+        let zero_y = map_y(box, b, 0.0)
+
+        for ci in 0..cats {
+            let gx = box.x + ci.to_f64() * group_w + (group_w - inner_w) * 0.5
+            if ci < labels.len() {
+                let cx = box.x + (ci.to_f64() + 0.5) * group_w
+                out.push_str("  <text x=\"${fmt_coord(cx)}\" y=\"${fmt_coord(box.y + box.h + 22.0)}\" text-anchor=\"middle\" class=\"t-axis\">${xml_escape(labels[ci])}</text>\n")
+            }
+            for si in 0..series.len() {
+                if ci >= series[si].values.len() { continue }
+                let v = series[si].values[ci]
+                let col = colors[si]
+                let bx = gx + si.to_f64() * (bar_w + bar_gap)
+                let vy = map_y(box, b, v)
+                let top_y = if v >= 0.0 { vy } else { zero_y }
+                let bh = if v >= 0.0 { zero_y - vy } else { vy - zero_y }
+                if bh < 1.0 { bh = 1.0 }
+                out.push_str("  <rect x=\"${fmt_coord(bx)}\" y=\"${fmt_coord(top_y)}\" width=\"${fmt_coord(bar_w)}\" height=\"${fmt_coord(bh)}\" rx=\"5\" fill=\"$col\" opacity=\"0.92\"/>\n")
+                if cfg.show_values {
+                    let ly = if v >= 0.0 { top_y - 6.0 } else { top_y + bh + 13.0 }
+                    out.push_str("  <text x=\"${fmt_coord(bx + bar_w * 0.5)}\" y=\"${fmt_coord(ly)}\" text-anchor=\"middle\" class=\"t-val\">${fmt_num(v)}</text>\n")
+                }
+            }
+        }
+    }
+
+    out.push_str("</svg>\n")
+    out.to_str() ?? ""
+}
+
+/// Renders a multi-series Scatter / Bubble plot.
+pub fn render_scatter(cfg: ChartConfig, series_names: [str], points: [ScatterPoint]) -> str {
+    let pal = theme_palette(cfg.theme)
+    let out = std.bytes.Bytes.with_capacity(4096)
+    svg_open(mut out, cfg, pal)
+    let top = svg_header(mut out, cfg)
+
+    let colors: Vec<str> = []
+    for i in 0..series_names.len() {
+        colors.push(series_color(pal, i, ""))
+    }
+    svg_legend(mut out, cfg, pal, series_names, colors.view_of())
+
+    let box = PlotBox {
+        x: 68.0
+        y: top + 12.0
+        w: cfg.width.to_f64() - 96.0
+        h: cfg.height.to_f64() - top - 62.0
+    }
+
+    let min_x: f64 = 1000000000.0
+    let max_x: f64 = -1000000000.0
+    let min_y: f64 = 1000000000.0
+    let max_y: f64 = -1000000000.0
+    for p in points {
+        if p.x < min_x { min_x = p.x }
+        if p.x > max_x { max_x = p.x }
+        if p.y < min_y { min_y = p.y }
+        if p.y > max_y { max_y = p.y }
+    }
+    if min_x > max_x { min_x = 0.0; max_x = 10.0; min_y = 0.0; max_y = 10.0 }
+    let bx = compute_bounds(min_x, max_x, false)
+    let by = compute_bounds(min_y, max_y, false)
+    svg_y_grid(mut out, box, by, pal, cfg.show_grid)
+
+    // Vertical X grid & ticks
+    for i in 0..=5 {
+        let frac = i.to_f64() / 5.0
+        let xv = bx.lo + frac * bx.span
+        let x = box.x + frac * box.w
+        if cfg.show_grid {
+            out.push_str("  <line x1=\"${fmt_coord(x)}\" y1=\"${fmt_coord(box.y)}\" x2=\"${fmt_coord(x)}\" y2=\"${fmt_coord(box.y + box.h)}\" stroke=\"${pal.grid}\" stroke-width=\"1\" stroke-dasharray=\"3 4\"/>\n")
+        }
+        out.push_str("  <text x=\"${fmt_coord(x)}\" y=\"${fmt_coord(box.y + box.h + 22.0)}\" text-anchor=\"middle\" class=\"t-axis\">${fmt_num(xv)}</text>\n")
+    }
+
+    for p in points {
+        let px = box.x + ((p.x - bx.lo) / bx.span) * box.w
+        let py = map_y(box, by, p.y)
+        let col = series_color(pal, p.series_idx, "")
+        let rad = if p.r <= 0.0 { 5.5 } else { p.r }
+        out.push_str("  <circle cx=\"${fmt_coord(px)}\" cy=\"${fmt_coord(py)}\" r=\"${fmt_coord(rad)}\" fill=\"$col\" fill-opacity=\"0.78\" stroke=\"$col\" stroke-width=\"1.8\"/>\n")
+        if !p.label.is_empty() {
+            out.push_str("  <text x=\"${fmt_coord(px)}\" y=\"${fmt_coord(py - rad - 5.0)}\" text-anchor=\"middle\" class=\"t-axis\">${xml_escape(p.label)}</text>\n")
+        }
+    }
+
+    out.push_str("</svg>\n")
+    out.to_str() ?? ""
+}
+
+/// Renders a Matrix Heatmap with smooth color-ramp interpolation.
+pub fn render_heatmap(cfg: ChartConfig, data: HeatmapData) -> str {
+    let pal = theme_palette(cfg.theme)
+    let is_light = cfg.theme == .Paper
+    let out = std.bytes.Bytes.with_capacity(4096)
+    svg_open(mut out, cfg, pal)
+    let top = svg_header(mut out, cfg)
+
+    let nrows = data.rows.len()
+    let ncols = data.cols.len()
+    let box = PlotBox {
+        x: 92.0
+        y: top + 14.0
+        w: cfg.width.to_f64() - 124.0
+        h: cfg.height.to_f64() - top - 66.0
+    }
+
+    let min_v: f64 = 1000000000.0
+    let max_v: f64 = -1000000000.0
+    for row in data.values {
+        for v in row {
+            if v < min_v { min_v = v }
+            if v > max_v { max_v = v }
+        }
+    }
+    let span = if max_v - min_v <= 0.000001 { 1.0 } else { max_v - min_v }
+
+    if nrows > 0 && ncols > 0 {
+        let gap: f64 = 5.0
+        let cw = (box.w - gap * (ncols - 1).to_f64()) / ncols.to_f64()
+        let ch = (box.h - gap * (nrows - 1).to_f64()) / nrows.to_f64()
+
+        for ci in 0..ncols {
+            let cx = box.x + ci.to_f64() * (cw + gap) + cw * 0.5
+            out.push_str("  <text x=\"${fmt_coord(cx)}\" y=\"${fmt_coord(box.y + box.h + 22.0)}\" text-anchor=\"middle\" class=\"t-axis\">${xml_escape(data.cols[ci])}</text>\n")
+        }
+
+        for ri in 0..nrows {
+            let ry = box.y + ri.to_f64() * (ch + gap)
+            out.push_str("  <text x=\"${fmt_coord(box.x - 10.0)}\" y=\"${fmt_coord(ry + ch * 0.5 + 4.0)}\" text-anchor=\"end\" class=\"t-axis\">${xml_escape(data.rows[ri])}</text>\n")
+            if ri >= data.values.len() { continue }
+            for ci in 0..ncols {
+                if ci >= data.values[ri].len() { continue }
+                let v = data.values[ri][ci]
+                let norm = (v - min_v) / span
+                let fill = heatmap_color(norm, is_light)
+                let cx = box.x + ci.to_f64() * (cw + gap)
+                out.push_str("  <rect x=\"${fmt_coord(cx)}\" y=\"${fmt_coord(ry)}\" width=\"${fmt_coord(cw)}\" height=\"${fmt_coord(ch)}\" rx=\"6\" fill=\"$fill\"/>\n")
+                if cfg.show_values {
+                    out.push_str("  <text x=\"${fmt_coord(cx + cw * 0.5)}\" y=\"${fmt_coord(ry + ch * 0.5 + 4.0)}\" text-anchor=\"middle\" class=\"t-val\">${fmt_num(v)}</text>\n")
+                }
+            }
+        }
+    }
+
+    out.push_str("</svg>\n")
+    out.to_str() ?? ""
+}
+
+/// Renders an OHLC Candlestick chart with bullish/bearish coloring.
+pub fn render_candlestick(cfg: ChartConfig, candles: [Candle]) -> str {
+    let pal = theme_palette(cfg.theme)
+    let out = std.bytes.Bytes.with_capacity(4096)
+    svg_open(mut out, cfg, pal)
+    let top = svg_header(mut out, cfg)
+
+    let leg_names: Vec<str> = ["Bullish", "Bearish"]
+    let leg_cols: Vec<str> = [pal.up.clone(), pal.down.clone()]
+    svg_legend(mut out, cfg, pal, leg_names.view_of(), leg_cols.view_of())
+
+    let box = PlotBox {
+        x: 68.0
+        y: top + 12.0
+        w: cfg.width.to_f64() - 96.0
+        h: cfg.height.to_f64() - top - 62.0
+    }
+
+    let min_v: f64 = 1000000000.0
+    let max_v: f64 = -1000000000.0
+    for c in candles {
+        if c.low < min_v { min_v = c.low }
+        if c.high > max_v { max_v = c.high }
+    }
+    if min_v > max_v { min_v = 0.0; max_v = 100.0 }
+    let b = compute_bounds(min_v, max_v, false)
+    svg_y_grid(mut out, box, b, pal, cfg.show_grid)
+
+    let n = candles.len()
+    if n > 0 {
+        let slot = box.w / n.to_f64()
+        let body_w = slot * 0.56
+        if body_w > 28.0 { body_w = 28.0 }
+        if body_w < 5.0 { body_w = 5.0 }
+
+        for i in 0..n {
+            let c = candles[i]
+            let cx = box.x + (i.to_f64() + 0.5) * slot
+            let col = if c.close >= c.open { pal.up } else { pal.down }
+            let y_hi = map_y(box, b, c.high)
+            let y_lo = map_y(box, b, c.low)
+            let y_open = map_y(box, b, c.open)
+            let y_close = map_y(box, b, c.close)
+            let body_top = if y_open < y_close { y_open } else { y_close }
+            let body_h = if y_open < y_close { y_close - y_open } else { y_open - y_close }
+            if body_h < 2.0 { body_h = 2.0 }
+
+            out.push_str("  <line x1=\"${fmt_coord(cx)}\" y1=\"${fmt_coord(y_hi)}\" x2=\"${fmt_coord(cx)}\" y2=\"${fmt_coord(y_lo)}\" stroke=\"$col\" stroke-width=\"2\"/>\n")
+            out.push_str("  <rect x=\"${fmt_coord(cx - body_w * 0.5)}\" y=\"${fmt_coord(body_top)}\" width=\"${fmt_coord(body_w)}\" height=\"${fmt_coord(body_h)}\" rx=\"3\" fill=\"$col\"/>\n")
+            out.push_str("  <text x=\"${fmt_coord(cx)}\" y=\"${fmt_coord(box.y + box.h + 22.0)}\" text-anchor=\"middle\" class=\"t-axis\">${xml_escape(c.label)}</text>\n")
+        }
+    }
+
+    out.push_str("</svg>\n")
+    out.to_str() ?? ""
+}
+
+/// Renders a Donut / Pie chart with center KPI readout and right-hand percentage legend.
+pub fn render_donut(cfg: ChartConfig, slices: [DonutSlice]) -> str {
+    let pal = theme_palette(cfg.theme)
+    let out = std.bytes.Bytes.with_capacity(4096)
+    svg_open(mut out, cfg, pal)
+    let top = svg_header(mut out, cfg)
+
+    let total: f64 = 0.0
+    for s in slices {
+        if s.value > 0.0 { total += s.value }
+    }
+    if total <= 0.0 { total = 1.0 }
+
+    let avail_h = cfg.height.to_f64() - top - 30.0
+    let radius = avail_h * 0.40
+    if radius > 138.0 { radius = 138.0 }
+    let inner_r = radius * 0.62
+    let cx = cfg.width.to_f64() * 0.34
+    let cy = top + avail_h * 0.50
+
+    let start_ang = -PI * 0.5
+    for i in 0..slices.len() {
+        let s = slices[i]
+        if s.value <= 0.0 { continue }
+        let frac = s.value / total
+        let sweep = frac * TAU
+        // Avoid degenerate 360-degree single arc
+        if sweep > TAU - 0.0005 { sweep = TAU - 0.0005 }
+        let end_ang = start_ang + sweep
+        let large_arc: u64 = if sweep > PI { 1 } else { 0 }
+
+        let ox1 = cx + radius * cos_f64(start_ang)
+        let oy1 = cy + radius * sin_f64(start_ang)
+        let ox2 = cx + radius * cos_f64(end_ang)
+        let oy2 = cy + radius * sin_f64(end_ang)
+
+        let ix1 = cx + inner_r * cos_f64(end_ang)
+        let iy1 = cy + inner_r * sin_f64(end_ang)
+        let ix2 = cx + inner_r * cos_f64(start_ang)
+        let iy2 = cy + inner_r * sin_f64(start_ang)
+
+        let col = series_color(pal, i, s.color)
+        out.push_str("  <path d=\"M ${fmt_coord(ox1)} ${fmt_coord(oy1)} A ${fmt_coord(radius)} ${fmt_coord(radius)} 0 $large_arc 1 ${fmt_coord(ox2)} ${fmt_coord(oy2)} L ${fmt_coord(ix1)} ${fmt_coord(iy1)} A ${fmt_coord(inner_r)} ${fmt_coord(inner_r)} 0 $large_arc 0 ${fmt_coord(ix2)} ${fmt_coord(iy2)} Z\" fill=\"$col\" stroke=\"${pal.bg}\" stroke-width=\"2.5\"/>\n")
+        start_ang = end_ang
+    }
+
+    // Center KPI readout
+    let kpi = if cfg.center_label.is_empty() { fmt_num(total) } else { cfg.center_label.clone() }
+    out.push_str("  <text x=\"${fmt_coord(cx)}\" y=\"${fmt_coord(cy + 6.0)}\" text-anchor=\"middle\" class=\"t-kpi\">${xml_escape(kpi)}</text>\n")
+    out.push_str("  <text x=\"${fmt_coord(cx)}\" y=\"${fmt_coord(cy + 26.0)}\" text-anchor=\"middle\" class=\"t-sub\">TOTAL</text>\n")
+
+    // Right-hand legend
+    let lx = cfg.width.to_f64() * 0.62
+    let ly = cy - (slices.len().to_f64() * 28.0) * 0.5 + 14.0
+    for i in 0..slices.len() {
+        let s = slices[i]
+        let col = series_color(pal, i, s.color)
+        let pct = (s.value / total) * 100.0
+        let y = ly + i.to_f64() * 32.0
+        out.push_str("  <rect x=\"${fmt_coord(lx)}\" y=\"${fmt_coord(y - 11.0)}\" width=\"12\" height=\"12\" rx=\"3\" fill=\"$col\"/>\n")
+        out.push_str("  <text x=\"${fmt_coord(lx + 20.0)}\" y=\"${fmt_coord(y - 1.0)}\" class=\"t-leg\">${xml_escape(s.label)}</text>\n")
+        out.push_str("  <text x=\"${fmt_coord(cfg.width.to_f64() - 32.0)}\" y=\"${fmt_coord(y - 1.0)}\" text-anchor=\"end\" class=\"t-axis\">${fmt_num(s.value)} (${fmt_num(pct)}%)</text>\n")
+    }
+
+    out.push_str("</svg>\n")
+    out.to_str() ?? ""
+}
